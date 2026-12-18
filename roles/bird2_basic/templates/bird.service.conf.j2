@@ -1,0 +1,8 @@
+{% if bird_binds_to_service | default('') %}
+[Unit]
+After={{ bird_binds_to_service }}
+BindsTo={{ bird_binds_to_service }}
+
+{% endif %}
+[Service]
+Restart=always

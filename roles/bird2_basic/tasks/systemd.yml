@@ -1,0 +1,59 @@
+---
+# Older versions of this role replaced the package unit. Do not overwrite
+# local changes or restart a live routing daemon during migration.
+- name: Read the installed BIRD unit
+  ansible.builtin.slurp:
+    src: /lib/systemd/system/bird.service
+  register: bird_vendor_unit
+
+- name: Check for the legacy Ansible unit
+  ansible.builtin.assert:
+    that:
+      - "'#After=network.target' not in (bird_vendor_unit.content | b64decode)"
+    fail_msg: >-
+      The old bird2_basic unit is still installed. During maintenance,
+      restore the package unit with apt-get install --reinstall bird2
+      and rerun this role. Reinstallation may interrupt routing.
+
+- name: Create BIRD drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/bird.service.d
+    state: directory
+    mode: "0755"
+
+- name: Stop BIRD when the advertised service stops
+  ansible.builtin.template:
+    src: bird.service.conf.j2
+    dest: /etc/systemd/system/bird.service.d/90-nycmesh.conf
+    mode: "0644"
+
+- name: Find previous service bindings
+  ansible.builtin.find:
+    paths: /etc/systemd/system
+    recurse: true
+    patterns: 90-nycmesh-start-bird.conf
+  register: bird_service_bindings
+
+- name: Remove obsolete service bindings
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ bird_service_bindings.files }}"
+  when: item.path | dirname | basename != (bird_binds_to_service | default('')) ~ '.d'
+
+- name: Start BIRD when the advertised service starts again
+  when: bird_binds_to_service | default('') | length > 0
+  block:
+    - name: Create advertised service drop-in directory
+      ansible.builtin.file:
+        path: "/etc/systemd/system/{{ bird_binds_to_service }}.d"
+        state: directory
+        mode: "0755"
+
+    - name: Pull BIRD into the service start transaction
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/{{ bird_binds_to_service }}.d/90-nycmesh-start-bird.conf"
+        mode: "0644"
+        content: |
+          [Unit]
+          Wants=bird.service
