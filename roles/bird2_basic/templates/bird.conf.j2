@@ -144,9 +144,11 @@ protocol ospf v2 {
         };
 		interface "eth*" {
 			type broadcast;	# Detected by default
+			priority 0;	    # Never become DR or BDR
 			cost 10;		# Interface metric
 		};
         interface "{{ bird_dummy_interface | default('lo') }}" {
+		    stub yes;  # Advertise addresses without forming adjacencies
             cost 10;
         };
 	};
