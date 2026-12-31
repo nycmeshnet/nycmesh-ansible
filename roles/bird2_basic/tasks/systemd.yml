@@ -6,11 +6,13 @@
     src: /lib/systemd/system/bird.service
   register: bird_vendor_unit
 
+# The apt module has no reinstall option, and its force option maps to
+# --force-yes (implying --allow-unauthenticated and --allow-downgrades), which
+# disables signature validation. apt-get --reinstall keeps it enabled.
 - name: Reinstall bird2 to restore the package unit
-  ansible.builtin.apt:
-    name: bird2
-    state: present
-    force: true
+  ansible.builtin.command:
+    cmd: apt-get install -y --reinstall bird2  # noqa: command-instead-of-module
+  changed_when: true
   when: "'#After=network.target' in (bird_vendor_unit.content | b64decode)"
 
 - name: Create BIRD drop-in directory
